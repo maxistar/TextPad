@@ -6,4 +6,6 @@
     <color name="colorPrimaryDark">#303F00</color>
     <color name="colorAccent">#404081</color>
     <color name="colorIcon">#7F7F7F</color>
+    <!-- Adaptive icon plate; white matches common launcher fallback for this artwork -->
+    <color name="ic_launcher_background">#FFFFFF</color>
 </resources>
