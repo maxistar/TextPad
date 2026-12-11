@@ -62,7 +62,7 @@ public class FontSizePreference extends DialogPreference
     @Override
     protected void onPrepareDialogBuilder(AlertDialog.Builder builder){
         // Data has changed, notify so UI can be refreshed!
-        builder.setTitle(R.string.Choose_a_font_type);
+        builder.setTitle(R.string.Choose_a_font_size);
         builder.setPositiveButton(R.string.OK, new DialogInterface.OnClickListener() {
             public void onClick(DialogInterface dialog, int whichButton) {
 
