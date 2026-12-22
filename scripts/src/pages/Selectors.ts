@@ -11,6 +11,7 @@ const xpath = (value: string): Selector => ({ kind: 'xpath', value })
 
 export const selectors = {
   editorInput: id('com.maxistar.textpad:id/editText1'),
+  editorOverflow: xpath('//*[@resource-id="com.maxistar.textpad:id/editor_toolbar"]//android.widget.ImageView[@clickable="true"]'),
   overflowMenu: { kind: 'accessibilityId', value: 'More options' } as Selector,
   saveAction: xpath(
     '//*[@resource-id="com.maxistar.textpad:id/title" and @text="Save"]',

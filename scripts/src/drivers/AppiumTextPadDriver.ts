@@ -6,6 +6,7 @@ import { ensureArtifactDir } from '../support/config'
 import type { AndroidConfig } from '../support/config'
 import { logger } from '../support/logger'
 import type { Driver } from './Driver'
+import sharp from 'sharp'
 
 export class AppiumTextPadDriver implements Driver {
   private client?: Browser
@@ -79,6 +80,71 @@ export class AppiumTextPadDriver implements Driver {
   async text(selector: Selector, timeoutMs?: number): Promise<string> {
     const element = await this.findElement(selector, timeoutMs)
     return (await element.getText()).trim()
+  }
+
+  /** Preserve whitespace and Unicode for assertions about editor contents. */
+  async exactText(selector: Selector): Promise<string> {
+    return (await this.findElement(selector)).getText()
+  }
+
+  async hideKeyboard(): Promise<void> {
+    if (!this.client) throw new Error('Appium session is not initialized')
+    if (await this.client.isKeyboardShown()) await this.client.hideKeyboard()
+  }
+
+  async scrollToText(value: string): Promise<void> {
+    if (!this.client) throw new Error('Appium session is not initialized')
+    if (!/^[\p{L} ]+$/u.test(value)) throw new Error('Unsupported settings label')
+    const element = await this.client.$(`android=new UiScrollable(new UiSelector().scrollable(true)).scrollIntoView(new UiSelector().text("${value}"))`)
+    await element.waitForDisplayed({ timeout: 15000 })
+  }
+
+  async back(): Promise<void> {
+    if (!this.client) throw new Error('Appium session is not initialized')
+    await this.client.back()
+  }
+
+  async enablePreference(label: string): Promise<void> {
+    if (!/^[\p{L} ]+$/u.test(label)) throw new Error('Unsupported settings label')
+    const checkbox: Selector = { kind: 'xpath', value: `//*[@resource-id="android:id/title" and @text="${label}"]/ancestor::*[.//*[@resource-id="android:id/checkbox"]][1]//*[@resource-id="android:id/checkbox"]` }
+    const element = await this.findElement(checkbox)
+    if (await element.getAttribute('checked') !== 'true') await this.click({ kind: 'text', value: label })
+    if (await (await this.findElement(checkbox)).getAttribute('checked') !== 'true') throw new Error(`Could not enable ${label}`)
+  }
+
+  /** Measure the visible first line of the fixed text probe, excluding the caret. */
+  async editorProbeHeight(): Promise<number> {
+    if (!this.client) throw new Error('Appium session is not initialized')
+    const editor = await this.findElement({ kind: 'id', value: 'com.maxistar.textpad:id/editText1' })
+    const { x, y } = await editor.getLocation()
+    const { width, height } = await editor.getSize()
+    const screenshot = Buffer.from(await this.client.takeScreenshot(), 'base64')
+    const region = await sharp(screenshot).extract({ left: Math.round(x + 4), top: Math.round(y + 4), width: Math.round(Math.min(width / 4, 200)), height: Math.round(Math.min(height, 250)) }).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+    const rows: number[] = []
+    for (let row = 0; row < region.info.height; row++) {
+      let dark = 0
+      for (let col = 0; col < region.info.width; col++) {
+        const index = (row * region.info.width + col) * region.info.channels
+        if (region.data[index] < 80 && region.data[index + 1] < 80 && region.data[index + 2] < 80) dark++
+      }
+      if (dark >= 4) rows.push(row)
+    }
+    if (!rows.length) throw new Error('Could not measure the editor text in the screenshot')
+    return rows[rows.length - 1] - rows[0] + 1
+  }
+
+  async typeText(selector: Selector, value: string, delayMs = 0): Promise<void> {
+    const element = await this.findElement(selector)
+    await element.clearValue()
+    if (!delayMs) {
+      await element.setValue(value)
+      return
+    }
+    await element.click()
+    for (const character of value) {
+      await this.client!.execute('mobile: type', { text: character })
+      await sleep(delayMs)
+    }
   }
 
   async waitForVisible(selector: Selector, timeoutMs = 10000): Promise<void> {

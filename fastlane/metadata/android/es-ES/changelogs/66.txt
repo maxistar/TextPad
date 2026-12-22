@@ -1,0 +1,1 @@
+- optimizado el uso de memoria al deshacer y rehacer cambios

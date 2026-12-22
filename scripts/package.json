@@ -7,13 +7,15 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test:smoke": "npm run build && cucumber-js features/save-text-file.feature",
-    "test:smoke:all": "npm run build && cucumber-js"
+    "test:smoke:all": "npm run build && cucumber-js features/save-text-file.feature",
+    "test:editor": "npm run build && cucumber-js features/editor-typing.feature features/editor-font-size.feature"
   },
   "author": "",
   "license": "ISC",
   "dependencies": {
     "@cucumber/cucumber": "^11.0.1",
     "appium": "^2.13.0",
+    "sharp": "0.34.2",
     "typescript": "^5.6.2",
     "webdriverio": "^8.38.2"
   },

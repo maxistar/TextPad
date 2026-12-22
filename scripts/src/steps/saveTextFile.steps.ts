@@ -16,33 +16,32 @@ When(
   'I enter the text {string}',
   async function (this: CustomWorld, text: string) {
     await this.app.fill(selectors.editorInput, text)
+    const actual = await this.app.exactText(selectors.editorInput)
+    if (actual !== text) {
+      throw new Error(`Editor input did not persist before saving: expected ${JSON.stringify(text)}, got ${JSON.stringify(actual)}`)
+    }
   },
 )
 
 When(
   'I save the text as a generated test file',
   async function (this: CustomWorld) {
-    await this.app.click(selectors.overflowMenu, this.config.waitTimeoutMs)
-    await this.app.click(selectors.saveAction, this.config.waitTimeoutMs)
-
-    if (
-      await this.app.isVisible(
-        selectors.androidFileNameInput,
-        this.config.waitTimeoutMs,
-      )
-    ) {
-      await this.app.fill(selectors.androidFileNameInput, this.testFileName)
-      await this.app.click(
-        selectors.androidConfirmButton,
-        this.config.waitTimeoutMs,
-      )
-      return
-    }
-
-    await this.app.fill(selectors.legacyFileNameInput, this.testFileName)
-    await this.app.click(selectors.legacyCreateButton, this.config.waitTimeoutMs)
+    await saveTestFile(this)
   },
 )
+
+export async function saveTestFile(world: CustomWorld, locale = 'en'): Promise<void> {
+  await world.app.click(selectors.editorOverflow, world.config.waitTimeoutMs)
+  const label = locale.startsWith('ru') ? 'Сохранить' : 'Save'
+  await world.app.click({ kind: 'text', value: label }, world.config.waitTimeoutMs)
+  if (await world.app.isVisible(selectors.androidFileNameInput, world.config.waitTimeoutMs)) {
+    await world.app.fill(selectors.androidFileNameInput, world.testFileName)
+    await world.app.click(selectors.androidConfirmButton, world.config.waitTimeoutMs)
+    return
+  }
+  await world.app.fill(selectors.legacyFileNameInput, world.testFileName)
+  await world.app.click(selectors.legacyCreateButton, world.config.waitTimeoutMs)
+}
 
 Then('the editor remains ready after saving', async function (this: CustomWorld) {
   await this.app.waitForVisible(selectors.editorInput, this.config.waitTimeoutMs)
