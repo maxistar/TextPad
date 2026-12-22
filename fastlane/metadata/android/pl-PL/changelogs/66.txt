@@ -1,0 +1,1 @@
+- zoptymalizowano zużycie pamięci podczas cofania i ponawiania zmian

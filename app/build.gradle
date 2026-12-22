@@ -3,8 +3,8 @@ apply plugin: 'com.android.application'
 android {
     defaultConfig {
         applicationId "com.maxistar.textpad"
-        versionCode 65
-        versionName "1.31.4"
+        versionCode 66
+        versionName "1.31.5"
         minSdkVersion 21
         compileSdkVersion 36
         targetSdkVersion 36
