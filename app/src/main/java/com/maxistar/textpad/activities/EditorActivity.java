@@ -594,10 +594,14 @@ public class EditorActivity extends AppCompatActivity {
 
     private void setEditorText(String text, boolean markChanged) {
         recoveryCapture.cancel();
+        boolean wasSuppressingRecoveryTracking = suppressRecoveryTracking;
         suppressRecoveryTracking = true;
-        mText.setText(text);
-        editTextUndoRedo.clearHistory();
-        suppressRecoveryTracking = false;
+        try {
+            editTextUndoRedo.withoutRecording(() -> mText.setText(text));
+            editTextUndoRedo.clearHistory();
+        } finally {
+            suppressRecoveryTracking = wasSuppressingRecoveryTracking;
+        }
         changed = markChanged;
         applyStoredSelection();
     }
