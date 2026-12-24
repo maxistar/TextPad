@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Keep the existing logo artwork unchanged, but inset it into the adaptive-icon
+  safe zone (~66% center) so OEM masks do not clip important details.
+-->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/icon"
+    android:inset="18%" />
