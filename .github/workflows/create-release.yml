@@ -1,46 +1,74 @@
 name: Create Android Release
 
 on:
-  # Use the trusted base ref so release/production environment policies evaluate
-  # this post-merge run as master rather than refs/pull/<number>/merge.
-  pull_request_target:
+  push:
     branches: [master]
-    types: [closed]
   workflow_dispatch:
     inputs:
-      head_branch:
-        description: Merged release/* or hotfix/* branch for recovery
-        required: true
-        type: string
       commit_sha:
-        description: Exact merge commit contained in master
+        description: Full merge SHA on master
         required: true
         type: string
 
 permissions:
-  contents: write
-  checks: read
+  contents: read
   pull-requests: read
+  checks: read
+  statuses: read
 
 concurrency:
-  group: android-release-${{ github.event.pull_request.merge_commit_sha || inputs.commit_sha }}
+  group: android-release-${{ inputs.commit_sha || github.sha }}
   cancel-in-progress: false
 
 jobs:
-  create-tag:
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.pull_request.merged == true &&
-      (startsWith(github.event.pull_request.head.ref, 'release/') ||
-      startsWith(github.event.pull_request.head.ref, 'hotfix/')))
+  classify:
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
-    environment: release
     outputs:
+      status: ${{ steps.identity.outputs.status }}
       tag: ${{ steps.identity.outputs.tag }}
+      sha: ${{ steps.identity.outputs.sha }}
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha || inputs.commit_sha }}
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify merged PR and version
+        id: identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO_ID: ${{ github.event.repository.id }}
+          COMMIT: ${{ inputs.commit_sha || github.sha }}
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$COMMIT" origin/master
+          git checkout --detach "$COMMIT"
+          result=$(python3 scripts/release_tool.py candidate --repository "$GITHUB_REPOSITORY" \
+            --repository-id "$REPO_ID" --merge-commit "$COMMIT")
+          echo "$result"
+          status=$(jq -er '.status' <<< "$result")
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          if [[ "$status" == candidate ]]; then
+            PR_NUMBER=$(jq -er '.pr' <<< "$result")
+            gh pr checks "$PR_NUMBER" --required
+            echo "sha=$COMMIT" >> "$GITHUB_OUTPUT"
+            echo "tag=$(jq -er '.tag' <<< "$result")" >> "$GITHUB_OUTPUT"
+          fi
+
+  create-tag:
+    needs: classify
+    if: needs.classify.outputs.status == 'candidate'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    environment: release
+    outputs:
+      tag: ${{ needs.classify.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.classify.outputs.sha }}
           fetch-depth: 0
       - uses: ruby/setup-ruby@v1
         with:
@@ -48,26 +76,6 @@ jobs:
           bundler-cache: true
       - name: Fetch stable history and tags
         run: git fetch origin master --tags
-      - name: Require successful protected pull-request checks
-        if: github.event_name == 'pull_request_target'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: gh pr checks "$PR_NUMBER" --required
-      - name: Resolve merged release identity
-        id: identity
-        env:
-          HEAD_BRANCH: ${{ github.event.pull_request.head.ref || inputs.head_branch }}
-          BASE_BRANCH: ${{ github.event.pull_request.base.ref || 'master' }}
-          MERGE_COMMIT: ${{ github.event.pull_request.merge_commit_sha || inputs.commit_sha }}
-          MERGED: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.merged }}
-        run: |
-          python3 scripts/release_tool.py candidate \
-            --head-branch "$HEAD_BRANCH" \
-            --base-branch "$BASE_BRANCH" \
-            --merge-commit "$MERGE_COMMIT" \
-            --merged "$MERGED" > release-candidate.json
-          echo "tag=$(python3 -c 'import json; print(json.load(open("release-candidate.json"))["tag"])')" >> "$GITHUB_OUTPUT"
       - name: Decode Google Play service account
         env:
           SERVICE_ACCOUNT_BASE64: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT }}
@@ -78,8 +86,8 @@ jobs:
           --service-account service-account.json
       - name: Create immutable annotated tag
         env:
-          TAG: ${{ steps.identity.outputs.tag }}
-          MERGE_COMMIT: ${{ github.event.pull_request.merge_commit_sha || inputs.commit_sha }}
+          TAG: ${{ needs.classify.outputs.tag }}
+          MERGE_COMMIT: ${{ needs.classify.outputs.sha }}
         run: |
           test -z "$(git tag --list "$TAG")"
           git config user.name "github-actions[bot]"
@@ -89,6 +97,8 @@ jobs:
 
   publish:
     needs: create-tag
+    permissions:
+      contents: write
     uses: ./.github/workflows/tagged-release.yml
     with:
       tag: ${{ needs.create-tag.outputs.tag }}
@@ -96,6 +106,8 @@ jobs:
 
   sync-development:
     needs: [create-tag, publish]
+    permissions:
+      contents: write
     uses: ./.github/workflows/sync-master-to-dev.yml
     with:
       tag: ${{ needs.create-tag.outputs.tag }}
@@ -103,6 +115,8 @@ jobs:
 
   promote-production:
     needs: [create-tag, publish]
+    permissions:
+      contents: read
     uses: ./.github/workflows/promote-production.yml
     with:
       tag: ${{ needs.create-tag.outputs.tag }}

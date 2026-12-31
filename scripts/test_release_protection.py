@@ -45,6 +45,14 @@ class ReleaseProtectionTest(unittest.TestCase):
             },
         }
 
+    def test_tag_rules_require_all_three_protections(self):
+        self.config["releaseTagPattern"] = "refs/tags/v*"
+        snapshot = self.snapshot()
+        self.assertEqual(3, len(release_protection.audit_snapshot(snapshot, self.config)))
+        snapshot["tags"] = [{"conditions": {"ref_name": {"include": ["refs/tags/v*"]}},
+                             "rules": [{"type": kind} for kind in ("creation", "update", "deletion")]}]
+        self.assertEqual([], release_protection.audit_snapshot(snapshot, self.config))
+
     def test_accepts_compliant_snapshot(self):
         self.assertEqual([], release_protection.audit_snapshot(self.snapshot(), self.config))
 

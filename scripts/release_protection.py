@@ -61,7 +61,12 @@ def collect_live_snapshot(config: dict) -> dict:
                 allow_missing=True,
             ),
         }
-    return {"branches": branches, "environments": environments}
+    rulesets = gh_json(f"repos/{repository}/rulesets?per_page=100")
+    tags = [
+        gh_json(f"repos/{repository}/rulesets/{rule['id']}")
+        for rule in rulesets if rule["target"] == "tag" and rule["enforcement"] == "active"
+    ]
+    return {"branches": branches, "environments": environments, "tags": tags}
 
 
 def enabled(value: object) -> bool:
@@ -92,6 +97,15 @@ def policy_keys(policies: dict) -> set[tuple[str, str | None]]:
 
 def audit_snapshot(snapshot: dict, config: dict) -> list[str]:
     errors: list[str] = []
+    pattern = config.get("releaseTagPattern")
+    if pattern:
+        protections = set()
+        for ruleset in snapshot.get("tags", []):
+            refs = ruleset.get("conditions", {}).get("ref_name", {})
+            if pattern in refs.get("include", []) and not refs.get("exclude"):
+                protections.update(rule["type"] for rule in ruleset["rules"])
+        for missing in sorted({"creation", "update", "deletion"} - protections):
+            errors.append(f"{pattern} missing {missing} protection")
     actual_branches = snapshot.get("branches", {})
     for name, expected in config["branches"].items():
         actual = actual_branches.get(name)

@@ -254,6 +254,7 @@ def resolve_release_candidate(
     merged: bool,
     config: dict,
     stable_ref: str | None = None,
+    allow_existing: bool = False,
 ) -> ReleaseCandidate:
     branches = config["branches"]
     stable = branches["stable"]
@@ -298,7 +299,7 @@ def resolve_release_candidate(
         )
 
     tag = config["tagPrefix"] + version.name
-    if git_ref_exists(f"refs/tags/{tag}"):
+    if not allow_existing and git_ref_exists(f"refs/tags/{tag}"):
         raise ReleaseError(f"Tag already exists: {tag}")
 
     return ReleaseCandidate(
@@ -400,15 +401,55 @@ def metadata(args: argparse.Namespace) -> None:
     }, indent=2))
 
 
+def release_pr(commit, repository, repo_id, stable):
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise ReleaseError("Expected full merge SHA")
+    if run(["git", "rev-parse", "HEAD"]) != commit or not git_is_ancestor(commit, f"origin/{stable}"):
+        raise ReleaseError(f"Expected checked-out commit {commit} on origin/{stable}")
+    pages = json.loads(run([
+        "gh", "api", "--paginate", "--slurp",
+        f"repos/{repository}/commits/{commit}/pulls?per_page=100",
+    ]))
+    if not isinstance(pages, list) or not pages or not all(isinstance(page, list) for page in pages):
+        raise ReleaseError("Invalid GitHub PR response")
+    matches = [
+        pr for page in pages for pr in page
+        if pr["merged_at"] and pr["merge_commit_sha"] == commit
+        and pr["base"]["ref"] == stable and pr["base"]["repo"]["id"] == repo_id
+    ]
+    if len(matches) > 1:
+        raise ReleaseError(f"Multiple merged PRs for {commit}")
+    if not matches or (matches[0]["head"]["repo"] or {}).get("id") != repo_id:
+        return None
+    return matches[0]
+
+
 def candidate(args: argparse.Namespace) -> None:
+    config = load_config()
+    branches = config["branches"]
+    commit = args.merge_commit
+    pr = release_pr(commit, args.repository, args.repository_id, branches["stable"])
+    if not pr or not pr["head"]["ref"].startswith((branches["releasePrefix"], branches["hotfixPrefix"])):
+        print(json.dumps({"status": "noop", "commit": commit, "reason": "no eligible internal PR"}))
+        return
     resolved = resolve_release_candidate(
-        head_branch=args.head_branch,
-        base_branch=args.base_branch,
-        merge_commit=args.merge_commit,
-        merged=args.merged == "true",
-        config=load_config(),
+        head_branch=pr["head"]["ref"],
+        base_branch=branches["stable"],
+        merge_commit=commit,
+        merged=True,
+        config=config,
+        allow_existing=True,
     )
+    if git_ref_exists(f"refs/tags/{resolved.tag}"):
+        if read_version_from_ref(resolved.tag) != resolved.version:
+            raise ReleaseError(f"Conflicting release identity for {resolved.tag}")
+        print(json.dumps({"status": "noop", "commit": commit, "reason": "tag exists"}))
+        return
+    validate_history(resolved.version, config)
+    validate_changelogs(resolved.version, config)
     print(json.dumps({
+        "status": "candidate",
+        "pr": int(pr["number"]),
         "mode": resolved.mode,
         "headBranch": resolved.head_branch,
         "baseBranch": resolved.base_branch,
@@ -451,10 +492,9 @@ def build_parser() -> argparse.ArgumentParser:
     metadata_parser = commands.add_parser("metadata")
     metadata_parser.set_defaults(handler=metadata)
     candidate_parser = commands.add_parser("candidate")
-    candidate_parser.add_argument("--head-branch", required=True)
-    candidate_parser.add_argument("--base-branch", required=True)
+    candidate_parser.add_argument("--repository", required=True)
+    candidate_parser.add_argument("--repository-id", required=True, type=int)
     candidate_parser.add_argument("--merge-commit", required=True)
-    candidate_parser.add_argument("--merged", required=True, choices=("true", "false"))
     candidate_parser.set_defaults(handler=candidate)
     validate_parser = commands.add_parser("validate")
     validate_parser.add_argument("--mode", choices=("release", "hotfix"))

@@ -22,25 +22,29 @@ class ReleaseWorkflowTest(unittest.TestCase):
 
     def test_orchestrator_only_accepts_merged_release_candidates(self):
         workflow = self.read("create-release.yml")
-        self.assertIn("pull_request_target:", workflow)
-        self.assertNotRegex(workflow, r"(?m)^  pull_request:$")
-        self.assertIn("types: [closed]", workflow)
-        self.assertIn("github.event.pull_request.merged == true", workflow)
-        self.assertIn("startsWith(github.event.pull_request.head.ref, 'release/')", workflow)
-        self.assertIn("startsWith(github.event.pull_request.head.ref, 'hotfix/')", workflow)
-        self.assertIn("if: github.event_name == 'pull_request_target'", workflow)
-        self.assertIn(
-            "ref: ${{ github.event.pull_request.merge_commit_sha || inputs.commit_sha }}",
-            workflow,
-        )
-        self.assertIn("scripts/release_tool.py candidate", workflow)
-        self.assertIn('gh pr checks "$PR_NUMBER" --required', workflow)
+        self.assertNotIn("pull_request_target", workflow)
+        self.assertIn("push:\n    branches: [master]", workflow)
+        gate, privileged = workflow.split("  create-tag:", 1)
+        self.assertIn("inputs.commit_sha || github.sha", gate)
+        self.assertIn('git merge-base --is-ancestor "$COMMIT" origin/master', gate)
+        self.assertIn("scripts/release_tool.py candidate", gate)
+        self.assertIn('gh pr checks "$PR_NUMBER" --required', gate)
+        for forbidden in ("contents: write", "secrets.", "environment:"):
+            self.assertNotIn(forbidden, gate)
+        self.assertIn("if: needs.classify.outputs.status == 'candidate'", privileged)
+        self.assertIn("ref: ${{ needs.classify.outputs.sha }}", privileged)
+        self.assertIn('MERGE_COMMIT: ${{ needs.classify.outputs.sha }}', privileged)
+        self.assertIn("cancel-in-progress: false", workflow)
+        self.assertIn('test -z "$(git tag --list "$TAG")"', privileged)
+        self.assertNotIn("--force", privileged)
+        self.assertIn("github.event.pull_request.head.repo.id == github.event.repository.id",
+                      self.read("release-pr.yml"))
         self.assertIn("--check-play", workflow)
 
     def test_orchestrator_derives_version_and_creates_annotated_tag(self):
         workflow = self.read("create-release.yml")
         dispatch_inputs = workflow.split("workflow_dispatch:", 1)[1].split("permissions:", 1)[0]
-        self.assertIn("head_branch:", dispatch_inputs)
+        self.assertNotIn("head_branch:", dispatch_inputs)
         self.assertIn("commit_sha:", dispatch_inputs)
         self.assertNotIn("version:", dispatch_inputs)
         self.assertIn('git tag -a "$TAG" "$MERGE_COMMIT"', workflow)
@@ -105,7 +109,7 @@ class ReleaseWorkflowTest(unittest.TestCase):
 
     def test_actions_are_versioned(self):
         for path in WORKFLOWS.glob("*.yml"):
-            for action in re.findall(r"uses:\s*([^\s]+)", path.read_text(encoding="utf-8")):
+            for action in re.findall(r"\buses:\s*([^\s]+)", path.read_text(encoding="utf-8")):
                 if action.startswith("./"):
                     continue
                 self.assertRegex(action, r"@v\d+(?:\.\d+\.\d+)?$", path.name)
