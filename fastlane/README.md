@@ -15,6 +15,14 @@ For _fastlane_ installation instructions, see [Installing _fastlane_](https://do
 
 ## Android
 
+### android release_prepare
+
+```sh
+[bundle exec] fastlane android release_prepare
+```
+
+Prepare a patch release (optional bump, version, hotfix, dry_run)
+
 ### android test
 
 ```sh

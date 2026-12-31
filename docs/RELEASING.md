@@ -29,6 +29,8 @@ Remove `--dry-run` to create and push `release/<versionName>`, increment the Gra
 python3 scripts/release_tool.py prepare --bump patch
 ```
 
+From a clean, synchronized `dev`, run `bundle exec fastlane release_prepare` to prepare a patch release, push the branch and open a PR. Preview with `bundle exec fastlane release_prepare dry_run:true`. Use `bump:minor`, `bump:major` or `version:2.0.0` for another version. For a hotfix start on `master` and pass `hotfix:true`.
+
 Replace every `TODO: RELEASE NOTES` placeholder with reviewed user-facing text. English becomes the GitHub Release body; every configured locale is uploaded to Google Play. The release PR must pass the `build` and `validate` checks and must be merged with a merge commit.
 
 Merging the validated PR is the release command. No standard Create/Sync dispatch is required:
