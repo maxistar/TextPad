@@ -1,0 +1,3 @@
+- se ha reducido el uso innecesario de memoria al abrir y restaurar documentos
+- la codificación de los archivos de texto se detecta automáticamente mediante el BOM y se conserva al guardar (@dronov-dmitry)
+- se ha añadido compatibilidad con iconos adaptativos de la aplicación (@AcideFluorhydrique)
