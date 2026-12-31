@@ -13,14 +13,14 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@cucumber/cucumber": "^11.0.1",
-    "appium": "^2.13.0",
-    "sharp": "0.34.2",
+    "@cucumber/cucumber": "^7.3.2",
+    "appium": "^4.2.0",
+    "sharp": "^0.35.6",
     "typescript": "^5.6.2",
-    "webdriverio": "^8.38.2"
+    "webdriverio": "^10.1.0"
   },
   "devDependencies": {
     "@types/node": "^22.7.4",
-    "appium-uiautomator2-driver": "^4.2.3"
+    "appium-uiautomator2-driver": "^10.13.4"
   }
 }
