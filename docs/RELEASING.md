@@ -29,6 +29,8 @@ Remove `--dry-run` to create and push `release/<versionName>`, increment the Gra
 python3 scripts/release_tool.py prepare --bump patch
 ```
 
+From a clean, synchronized `dev`, run `bundle exec fastlane release_prepare` to prepare a patch release, push the branch and open a PR. Preview with `bundle exec fastlane release_prepare dry_run:true`. Use `bump:minor`, `bump:major` or `version:2.0.0` for another version. For a hotfix start on `master` and pass `hotfix:true`.
+
 Replace every `TODO: RELEASE NOTES` placeholder with reviewed user-facing text. English becomes the GitHub Release body; every configured locale is uploaded to Google Play. The release PR must pass the `build` and `validate` checks and must be merged with a merge commit.
 
 Merging the validated PR is the release command. No standard Create/Sync dispatch is required:
@@ -105,7 +107,7 @@ Continue editing and validating the existing candidate. Do not rerun preparation
 
 ### Release PR merged but tag creation failed
 
-Run **Create Android Release** manually with the merged `release/*` or `hotfix/*` head branch and exact merge commit SHA. The workflow derives the version and refuses a non-merge, divergent, mismatched, or already-tagged candidate.
+Run **Create Android Release** from master with only the full merge SHA. If GitHub association was delayed, verify the PR now appears for that SHA and retry. Both paths verify ancestry and PR provenance. Once tagged, use the existing tagged publication recovery below.
 
 ### Tag exists but GitHub or Internal publication failed
 
@@ -152,6 +154,12 @@ A non-publishing approval rehearsal may dispatch **Promote Android Production** 
 - [ ] Production remained unchanged until an authorized reviewer approved the deployment.
 - [ ] Production received the existing Internal version without a Gradle build or keystore access.
 - [ ] Manual publish, sync, and promotion recovery inputs require only immutable or derived identity.
+
+## Master push policy
+
+Each master push evaluates its exact SHA. A read-only job checks GitHub's merged PR records, repository IDs and required checks. Only internal release/<versionName> and hotfix/<versionName> merges can start tagging. Ordinary changes, forks and matching existing versions finish as noop. Investigate ambiguous matches and API failures before retrying.
+
+Protect master and review workflow edits. Audit both deployment environments and active tag rules with `python3 scripts/release_protection.py audit`. Restrict creation of refs/tags/v* to trusted release automation and block updates and deletion. Check bypass actors manually and ensure the tagging token can create tags before enabling restrictions. A direct v* push can start tagged publication independently. For rollback disable automatic runs and retain dispatch on master.
 
 ## Emergency override
 

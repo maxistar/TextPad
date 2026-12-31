@@ -11,6 +11,51 @@ import release_tool
 
 
 class ReleaseToolTest(unittest.TestCase):
+    def test_master_push_classification(self):
+        sha = "a" * 40
+        pr = dict(number=257, merged_at="today", merge_commit_sha=sha,
+                  base=dict(ref="master", repo=dict(id=1)),
+                  head=dict(ref="release/1.31.2", repo=dict(id=1)))
+        args = SimpleNamespace(merge_commit=sha, repository="maxistar/TextPad", repository_id=1)
+        version = release_tool.Version("1.31.2", 63)
+
+        def replay(pages, tagged=False, identity=version):
+            def command(argv, **kwargs):
+                if argv[0] == "gh":
+                    return json.dumps(pages)
+                if argv[1] == "rev-list":
+                    return sha + " parent1 parent2"
+                return "commit" if argv[1] == "cat-file" else sha
+
+            with mock.patch.object(release_tool, "run", side_effect=command), \
+                 mock.patch.object(release_tool, "git_is_ancestor", return_value=True), \
+                 mock.patch.object(release_tool, "git_ref_exists", return_value=tagged), \
+                 mock.patch.object(release_tool, "read_version_from_ref", side_effect=[version, identity]), \
+                 mock.patch.object(release_tool, "validate_history"), \
+                 mock.patch.object(release_tool, "validate_changelogs"), \
+                 mock.patch("builtins.print") as output:
+                release_tool.candidate(args)
+                return json.loads(output.call_args.args[0])
+
+        for prefix in ("release", "hotfix"):
+            pr["head"]["ref"] = prefix + "/1.31.2"
+            result = replay([[], [pr]])
+            self.assertEqual(("candidate", sha, "v1.31.2", 257),
+                             (result["status"], result["mergeCommit"], result["tag"], result["pr"]))
+        for rows in ([], [dict(pr, merged_at=None)], [dict(pr, merge_commit_sha="other")],
+                     [dict(pr, head=dict(ref="release/1.31.2", repo=dict(id=2)))],
+                     [dict(pr, head=dict(ref="feature", repo=dict(id=1)))]):
+            self.assertEqual("noop", replay([rows])["status"])
+        self.assertEqual("noop", replay([[pr]], True)["status"])
+        with self.assertRaises(release_tool.ReleaseError):
+            replay([[pr]], True, release_tool.Version("1.31.2", 64))
+        with self.assertRaises(release_tool.ReleaseError):
+            replay([[pr], [pr]])
+        with mock.patch.object(release_tool, "run", side_effect=[sha, release_tool.ReleaseError("API error")]), \
+             mock.patch.object(release_tool, "git_is_ancestor", return_value=True):
+            with self.assertRaisesRegex(release_tool.ReleaseError, "API error"):
+                release_tool.candidate(args)
+
     def test_reads_single_gradle_version(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "build.gradle"

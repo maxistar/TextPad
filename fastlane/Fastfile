@@ -16,6 +16,20 @@
 default_platform(:android)
 
 platform :android do
+  desc "Prepare a patch release (optional bump, version, hotfix, dry_run)"
+  lane :release_prepare do |options|
+    UI.user_error!("Choose either bump or version") if options[:bump] && options[:version]
+    command = ["python3", File.expand_path("../scripts/release_tool.py", __dir__), "prepare"]
+    if options[:version]
+      command.concat(["--version", options[:version].to_s])
+    else
+      command.concat(["--bump", options.fetch(:bump, "patch").to_s])
+    end
+    command << "--hotfix" if options[:hotfix].to_s == "true"
+    command << "--dry-run" if options[:dry_run].to_s == "true"
+    sh(*command)
+  end
+
   desc "Runs all the tests"
   lane :test do
     gradle(task: "test")

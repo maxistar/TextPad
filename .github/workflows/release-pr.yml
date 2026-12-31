@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   validate:
-    if: startsWith(github.head_ref, 'release/') || startsWith(github.head_ref, 'hotfix/')
+    if: github.event.pull_request.head.repo.id == github.event.repository.id && (startsWith(github.head_ref, 'release/') || startsWith(github.head_ref, 'hotfix/'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
