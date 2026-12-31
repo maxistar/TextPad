@@ -1,0 +1,1 @@
+- optimized memory usage on undo/redo functionality

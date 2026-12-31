@@ -1,66 +1,72 @@
-# TextPad Fastlane lanes
+fastlane documentation
+----
 
-Install the pinned Ruby dependencies from the repository root:
+# Installation
 
-```sh
-bundle install
-```
-
-Release automation normally invokes these lanes from GitHub Actions. Each release lane requires explicit artifact, metadata, credential, track, or version inputs so a local invocation cannot silently publish using defaults.
-
-## Android lanes
-
-### `android test`
-
-Runs Gradle unit tests:
+Make sure you have the latest version of the Xcode command line tools installed:
 
 ```sh
-bundle exec fastlane android test
+xcode-select --install
 ```
 
-### `android beta`
+For _fastlane_ installation instructions, see [Installing _fastlane_](https://docs.fastlane.tools/#installing-fastlane)
 
-Legacy Crashlytics Beta lane retained for compatibility. It is not part of the GitHub/Google Play release process.
+# Available Actions
 
-### `android validate_play_version_code`
+## Android
 
-Fails if the supplied `versionCode` already exists on Internal, Alpha, Beta, or Production:
+### android test
 
 ```sh
-bundle exec fastlane android validate_play_version_code \
-  version_code:63 json_key:/absolute/path/service-account.json
+[bundle exec] fastlane android test
 ```
 
-### `android assert_track_version_code`
+Runs all the tests
 
-Requires the supplied version code to exist on one explicit Play track:
+### android beta
 
 ```sh
-bundle exec fastlane android assert_track_version_code \
-  version_code:63 track:internal json_key:/absolute/path/service-account.json
+[bundle exec] fastlane android beta
 ```
 
-### `android upload_release`
+Submit a new Beta Build to Crashlytics Beta
 
-Uploads one already-built signed APK and localized metadata to an explicit track. The AAB path is validated and retained by the GitHub release workflow, but `skip_upload_aab` remains enabled because this existing Play application is not enrolled in Play App Signing.
+### android validate_play_version_code
 
 ```sh
-bundle exec fastlane android upload_release \
-  apk:/absolute/path/TextPad-v1.31.2.apk \
-  aab:/absolute/path/TextPad-v1.31.2.aab \
-  version_code:63 \
-  metadata_path:/absolute/path/fastlane/metadata/android \
-  json_key:/absolute/path/service-account.json \
-  track:internal
+[bundle exec] fastlane android validate_play_version_code
 ```
 
-### `android promote_release`
+Fail when a version code already exists on a Google Play track
 
-Promotes an existing Internal version to a completed Production release without rebuilding, resigning, or staged rollout. The workflow derives `versionCode` from the immutable release tag before calling this lane.
+### android assert_track_version_code
 
 ```sh
-bundle exec fastlane android promote_release \
-  version_code:63 json_key:/absolute/path/service-account.json
+[bundle exec] fastlane android assert_track_version_code
 ```
 
-The end-to-end maintainer process and recovery paths are documented in [the canonical release guide](../docs/RELEASING.md).
+Require a version code to exist on one explicit Google Play track
+
+### android upload_release
+
+```sh
+[bundle exec] fastlane android upload_release
+```
+
+Upload one already-built APK and localized metadata to an explicit track
+
+### android promote_release
+
+```sh
+[bundle exec] fastlane android promote_release
+```
+
+Promote an existing internal version to a completed production release
+
+----
+
+This README.md is auto-generated and will be re-generated every time [_fastlane_](https://fastlane.tools) is run.
+
+More information about _fastlane_ can be found on [fastlane.tools](https://fastlane.tools).
+
+The documentation of _fastlane_ can be found on [docs.fastlane.tools](https://docs.fastlane.tools).

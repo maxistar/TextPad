@@ -23,6 +23,8 @@ public class EditTextUndoRedo {
      */
     private boolean mIsUndoOrRedo = false;
 
+    private int mRecordingSuppressionDepth = 0;
+
     /**
      * The edit history.
      */
@@ -75,6 +77,17 @@ public class EditTextUndoRedo {
      */
     public void clearHistory() {
         mEditHistory.clear();
+        mChangeListener.mBeforeChange = null;
+    }
+
+    /** Run a programmatic text change without creating undo history. */
+    public void withoutRecording(Runnable change) {
+        mRecordingSuppressionDepth++;
+        try {
+            change.run();
+        } finally {
+            mRecordingSuppressionDepth--;
+        }
     }
 
     /**
@@ -361,7 +374,7 @@ public class EditTextUndoRedo {
 
         public void beforeTextChanged(CharSequence s, int start, int count,
                                       int after) {
-            if (mIsUndoOrRedo) {
+            if (mIsUndoOrRedo || mRecordingSuppressionDepth > 0) {
                 return;
             }
 
@@ -371,7 +384,7 @@ public class EditTextUndoRedo {
         public void onTextChanged(CharSequence s, int start, int before,
                                   int count) {
             mActivity.invalidateOptionsMenu();
-            if (mIsUndoOrRedo) {
+            if (mIsUndoOrRedo || mRecordingSuppressionDepth > 0) {
                 return;
             }
 

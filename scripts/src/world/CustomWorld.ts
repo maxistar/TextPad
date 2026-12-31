@@ -8,17 +8,29 @@ import {
   type TestConfig,
 } from '../support/config'
 import { logger } from '../support/logger'
+import { loadDemoConfig, verifyDemoTarget, type DemoConfig } from '../support/demoConfig'
+import { prepareDemo } from '../support/prepareDemo'
+import { DemoRecording } from '../support/demoRecording'
 
 export class CustomWorld extends World {
   public readonly config: TestConfig
   public readonly artifactDir: string
   public readonly app: AppiumTextPadDriver
+  public readonly demo?: DemoConfig
+  public readonly isolated?: DemoConfig
+  public recording?: DemoRecording
   public testFileName: string
   public testFilePath: string
 
   constructor(options: IWorldOptions) {
     super(options)
     this.config = loadTestConfig()
+    if (process.env.TEXTPAD_MODE === 'demo' || process.env.TEXTPAD_MODE === 'fast') {
+      this.isolated = loadDemoConfig()
+      verifyDemoTarget(this.isolated)
+      if (process.env.TEXTPAD_MODE === 'demo') this.demo = this.isolated
+      this.config.android.udid = this.isolated.serial
+    }
     this.artifactDir = artifactPath('save-flow')
     this.app = new AppiumTextPadDriver(
       this.config.serverUrl,
@@ -33,6 +45,7 @@ export class CustomWorld extends World {
   }
 
   async initSession(): Promise<void> {
+    if (this.isolated) prepareDemo(this.isolated, this.config.android.appPackage)
     logger.info('Initializing TextPad session')
     await this.app.init()
   }
